@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Robot Block Planet · Prototype v0.4</title>
+<style>
+  /* ─── Reset & Base ─── */
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; background: #1a1a2e; }
+
+  /* ─── Screens ─── */
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.4s; }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* ─── Start Screen ─── */
+  #start-screen { background: linear-gradient(135deg, #0f3460 0%, #16213e 50%, #1a1a2e 100%); }
+  .planet { font-size: 80px; animation: float 3s ease-in-out infinite; margin-bottom: 8px; }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
+  .game-title { font-size: clamp(26px, 5vw, 44px); font-weight: 900; color: #fff; text-align: center; text-shadow: 0 0 30px #4ecdc4; letter-spacing: 2px; margin-bottom: 6px; }
+  .game-subtitle { font-size: clamp(13px, 2.5vw, 18px); color: #a0c4ff; margin-bottom: 10px; }
+  .game-desc { font-size: clamp(12px, 2vw, 15px); color: rgba(255,255,255,0.45); margin-bottom: 36px; }
+  .start-btn { background: linear-gradient(135deg, #4ecdc4, #44cf6c); color: #fff; border: none; border-radius: 50px; padding: 18px 56px; font-size: clamp(18px, 3vw, 26px); font-weight: 700; cursor: pointer; box-shadow: 0 8px 32px rgba(78,205,196,0.5); transition: transform 0.15s, box-shadow 0.15s; }
+  .start-btn:active { transform: scale(0.95); box-shadow: 0 4px 16px rgba(78,205,196,0.4); }
+  .voice-note { margin-top: 14px; font-size: 12px; color: rgba(255,255,255,0.3); }
+
+  /* ─── Game Screen ─── */
+  #game-screen { background: linear-gradient(180deg, #87ceeb 0%, #98d8c8 40%, #6ab04c 100%); }
+
+  /* HUD */
+  .hud { position: absolute; top: 0; left: 0; right: 0; height: 56px; background: rgba(0,0,0,0.35); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 10; }
+  .hud-stars { font-size: 22px; color: #ffd700; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .hud-island { font-size: 14px; color: #cfe8ff; font-weight: 600; }
+  .hud-progress { font-size: 14px; color: #aaffcc; font-weight: 600; }
+
+  /* World */
+  .world { position: absolute; top: 56px; bottom: 0; left: 0; right: 0; overflow: hidden; }
+
+  /* Ground */
+  .ground { position: absolute; bottom: 0; left: 0; right: 0; height: 80px; background: repeating-linear-gradient(90deg, #5d9e40 0px, #5d9e40 63px, #4e8a35 63px, #4e8a35 64px); }
+  .ground::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 20px; background: linear-gradient(180deg, #6ab04c, #5d9e40); }
+
+  /* Clouds */
+  .cloud { position: absolute; background: rgba(255,255,255,0.8); border-radius: 50px; animation: drift linear infinite; }
+  @keyframes drift { from { transform: translateX(110vw); } to { transform: translateX(-30vw); } }
+
+  /* Trees (decorative) */
+  .deco-tree { position: absolute; bottom: 72px; font-size: 40px; pointer-events: none; opacity: 0.85; }
+
+  /* BOLT robot */
+  .bolt { position: absolute; bottom: 70px; font-size: 64px; transition: left 0.6s cubic-bezier(0.4,0,0.2,1); filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3)); cursor: pointer; user-select: none; animation: bobble 1.5s ease-in-out infinite; }
+  @keyframes bobble { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(1.04)} }
+  .bolt.walk { animation: walk-anim 0.25s steps(2) infinite; }
+  @keyframes walk-anim { 0%{transform:translateY(0)} 50%{transform:translateY(-5px)} 100%{transform:translateY(0)} }
+  .bolt.celebrate { animation: celebrate-anim 0.4s ease-in-out 3; }
+  @keyframes celebrate-anim { 0%{transform:scale(1)rotate(0)} 25%{transform:scale(1.2)rotate(-10deg)} 75%{transform:scale(1.2)rotate(10deg)} 100%{transform:scale(1)rotate(0)} }
+
+  /* Task points */
+  .task-point { position: absolute; bottom: 72px; font-size: 52px; cursor: pointer; transition: transform 0.2s; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+  .task-point:hover { transform: scale(1.1); }
+  .task-point.pulsing { animation: pulse-task 1.5s ease-in-out infinite; }
+  @keyframes pulse-task { 0%,100%{transform:scale(1)} 50%{transform:scale(1.12)} }
+  .task-point.completed { filter: grayscale(0.2) brightness(1.4); cursor: default; animation: none; }
+  .task-point.completed::after { content: '✅'; position: absolute; top: -14px; right: -8px; font-size: 22px; }
+
+  /* Speech bubble */
+  .speech-bubble { position: absolute; background: #fff; border-radius: 16px; padding: 8px 14px; font-size: 14px; font-weight: 700; color: #333; box-shadow: 0 4px 16px rgba(0,0,0,0.2); white-space: nowrap; pointer-events: none; animation: bubble-in 0.3s ease-out; z-index: 5; }
+  .speech-bubble::after { content: ''; position: absolute; bottom: -10px; left: 20px; border: 10px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  @keyframes bubble-in { from { transform: scale(0.7) translateY(10px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+
+  /* Particles */
+  .star-particle { position: fixed; pointer-events: none; font-size: 24px; z-index: 100; animation: star-fly 0.9s ease-out forwards; }
+  @keyframes star-fly { to { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; } }
+  .block-particle { position: fixed; pointer-events: none; font-size: 28px; z-index: 100; animation: block-collect 0.7s ease-in forwards; }
+  @keyframes block-collect { to { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; } }
+
+  /* Voice indicator */
+  .voice-indicator { position: fixed; top: 68px; right: 16px; background: rgba(78,205,196,0.15); border: 2px solid rgba(78,205,196,0.4); border-radius: 50px; padding: 6px 14px; font-size: 13px; color: #4ecdc4; display: flex; align-items: center; gap: 6px; z-index: 20; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  .voice-indicator.active { opacity: 1; }
+  .voice-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ecdc4; animation: pulse-dot 0.8s ease-in-out infinite; }
+  @keyframes pulse-dot { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.4);opacity:0.6} }
+
+  /* ─── Math Panel ─── */
+  #math-panel { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(10,15,40,0.85); backdrop-filter: blur(12px); transition: opacity 0.25s, transform 0.25s; }
+  #math-panel.hidden { opacity: 0; pointer-events: none; transform: scale(0.95); }
+
+  .math-card { background: linear-gradient(160deg, #1e3a5f 0%, #162843 100%); border-radius: 28px; padding: clamp(20px, 4vw, 36px); max-width: 460px; width: 92vw; box-shadow: 0 24px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.1); }
+
+  /* Task header */
+  .task-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; padding: 14px 16px; background: rgba(255,255,255,0.06); border-radius: 16px; cursor: pointer; transition: background 0.2s; }
+  .task-header:active { background: rgba(255,255,255,0.1); }
+  .task-animal { font-size: 48px; line-height: 1; }
+  .task-speech { font-size: clamp(14px, 2.5vw, 17px); color: #cfe8ff; line-height: 1.5; font-weight: 500; }
+  .task-speech strong { color: #ffd700; }
+  .task-speech .read-aloud { font-size: 11px; color: rgba(160,196,255,0.5); margin-top: 2px; }
+
+  /* Progress */
+  .progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+  .progress-blocks { display: flex; gap: 6px; }
+  .prog-block { width: 28px; height: 28px; border-radius: 6px; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.2); transition: all 0.3s; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .prog-block.filled { background: #4ecdc4; border-color: #44cf6c; box-shadow: 0 0 12px rgba(78,205,196,0.5); }
+  .prog-label { color: #7fa8d4; font-size: 13px; margin-left: auto; }
+
+  /* Equation */
+  .equation { text-align: center; margin-bottom: 24px; cursor: pointer; }
+  .eq-text { font-size: clamp(48px, 10vw, 72px); font-weight: 900; color: #fff; letter-spacing: 4px; text-shadow: 0 0 30px rgba(78,205,196,0.4); line-height: 1; }
+  .eq-hint { font-size: 11px; color: rgba(160,196,255,0.45); margin-top: 4px; }
+
+  /* Input */
+  .input-display { text-align: center; margin-bottom: 18px; min-height: 64px; display: flex; align-items: center; justify-content: center; }
+  .input-box { font-size: clamp(36px, 8vw, 56px); font-weight: 900; color: #4ecdc4; background: rgba(78,205,196,0.1); border: 3px solid rgba(78,205,196,0.4); border-radius: 16px; padding: 8px 28px; min-width: 120px; text-align: center; transition: all 0.2s; }
+  .input-box.shake { animation: shake 0.4s ease-in-out; border-color: #ff6b6b; color: #ff6b6b; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-6px)} 80%{transform:translateX(6px)} }
+  .input-box.correct-flash { animation: correct-flash 0.4s ease-out; }
+  @keyframes correct-flash { 0%{transform:scale(1)} 40%{transform:scale(1.15);background:rgba(68,207,108,0.3);border-color:#44cf6c;color:#44cf6c} 100%{transform:scale(1)} }
+
+  /* Feedback */
+  .feedback { text-align: center; font-size: clamp(16px, 3vw, 20px); font-weight: 700; min-height: 28px; margin-bottom: 16px; transition: all 0.3s; }
+
+  /* Numpad */
+  .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .num-btn { background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.15); border-radius: 16px; color: #fff; font-size: clamp(22px, 4.5vw, 32px); font-weight: 700; padding: clamp(14px, 3vw, 20px) 0; cursor: pointer; transition: all 0.12s; user-select: none; }
+  .num-btn:active { transform: scale(0.92); background: rgba(78,205,196,0.25); border-color: #4ecdc4; }
+  .num-btn.del-btn { font-size: clamp(18px, 3.5vw, 26px); background: rgba(255,107,107,0.15); border-color: rgba(255,107,107,0.3); color: #ff9999; }
+  .num-btn.del-btn:active { background: rgba(255,107,107,0.3); }
+  .num-btn.zero-btn { grid-column: span 2; }
+
+  /* Confirm */
+  .confirm-btn { width: 100%; padding: clamp(16px, 3vw, 22px); background: linear-gradient(135deg, #4ecdc4, #44cf6c); border: none; border-radius: 18px; color: #fff; font-size: clamp(20px, 4vw, 28px); font-weight: 800; cursor: pointer; box-shadow: 0 6px 24px rgba(78,205,196,0.4); transition: all 0.15s; letter-spacing: 1px; }
+  .confirm-btn:active { transform: scale(0.97); box-shadow: 0 3px 12px rgba(78,205,196,0.3); }
+
+  /* Hint */
+  .hint-btn { display: block; width: 100%; padding: 10px; background: rgba(255,200,50,0.1); border: 2px solid rgba(255,200,50,0.3); border-radius: 12px; color: #ffc832; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 10px; transition: all 0.15s; }
+  .hint-btn:active { background: rgba(255,200,50,0.2); }
+  .hint-btn.hidden { display: none; }
+  .hint-display { background: rgba(255,200,50,0.1); border: 2px solid rgba(255,200,50,0.3); border-radius: 14px; padding: 12px 16px; margin-top: 10px; font-size: 15px; color: #ffe47a; text-align: center; line-height: 1.6; display: none; }
+  .hint-display.visible { display: block; }
+
+  /* ─── Task Complete ─── */
+  #task-complete { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); backdrop-filter: blur(8px); transition: opacity 0.3s, transform 0.3s; }
+  #task-complete.hidden { opacity: 0; pointer-events: none; transform: scale(1.05); }
+  .complete-card { background: linear-gradient(160deg, #1a4a2e, #0f2d1d); border: 3px solid #44cf6c; border-radius: 28px; padding: 36px 40px; text-align: center; max-width: 360px; width: 88vw; box-shadow: 0 0 60px rgba(68,207,108,0.3); animation: pop-in 0.4s cubic-bezier(0.175,0.885,0.32,1.275); }
+  @keyframes pop-in { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .complete-animal { font-size: 72px; margin-bottom: 12px; animation: celebrate-animal 0.5s ease-in-out 4; }
+  @keyframes celebrate-animal { 0%,100%{transform:scale(1)rotate(0)} 25%{transform:scale(1.15)rotate(-8deg)} 75%{transform:scale(1.15)rotate(8deg)} }
+  .complete-title { font-size: 28px; font-weight: 900; color: #44cf6c; margin-bottom: 8px; text-shadow: 0 0 20px rgba(68,207,108,0.5); }
+  .complete-msg { font-size: 16px; color: #a8ddb5; margin-bottom: 24px; line-height: 1.6; }
+  .stars-earned { font-size: 36px; margin-bottom: 24px; animation: star-pulse 0.5s ease-in-out 4; }
+  @keyframes star-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.2)} }
+  .next-btn { background: linear-gradient(135deg, #4ecdc4, #44cf6c); border: none; border-radius: 50px; color: #fff; font-size: 20px; font-weight: 800; padding: 16px 40px; cursor: pointer; box-shadow: 0 6px 24px rgba(78,205,196,0.4); transition: transform 0.15s; }
+  .next-btn:active { transform: scale(0.95); }
+
+  /* ─── All Clear ─── */
+  #all-clear { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #0f3460 0%, #1a1a2e 100%); transition: opacity 0.3s; }
+  #all-clear.hidden { opacity: 0; pointer-events: none; }
+  .allclear-content { text-align: center; animation: pop-in 0.5s cubic-bezier(0.175,0.885,0.32,1.275); }
+  .allclear-icon { font-size: 100px; margin-bottom: 16px; animation: float 2s ease-in-out infinite; }
+  .allclear-title { font-size: clamp(28px,6vw,48px); font-weight: 900; color: #ffd700; text-shadow: 0 0 40px rgba(255,215,0,0.6); margin-bottom: 12px; }
+  .allclear-sub { font-size: clamp(16px,3vw,22px); color: #a0c4ff; margin-bottom: 32px; }
+  .replay-btn { background: linear-gradient(135deg, #ffd700, #ff9500); border: none; border-radius: 50px; color: #1a1a2e; font-size: 20px; font-weight: 900; padding: 16px 44px; cursor: pointer; box-shadow: 0 8px 32px rgba(255,215,0,0.4); transition: transform 0.15s; }
+  .replay-btn:active { transform: scale(0.95); }
+</style>
+</head>
+<body>
+
+<!-- ═══ Start Screen ═══ -->
+<div id="start-screen" class="screen">
+  <div class="planet">🤖</div>
+  <div class="game-title">Robot Block Planet</div>
+  <div class="game-subtitle">🌿 Grassland Island · Addition &amp; Subtraction</div>
+  <div class="game-desc">Prototype v0.4 · Tap an animal friend to rescue them!</div>
+  <button class="start-btn" onclick="startGame()">▶ Play Now</button>
+  <div class="voice-note">🔊 Turn on sound for voice guidance</div>
+</div>
+
+<!-- ═══ Game Screen ═══ -->
+<div id="game-screen" class="screen hidden">
+  <div class="hud">
+    <div class="hud-stars">⭐ <span id="star-count">0</span></div>
+    <div class="hud-island">🌿 Grassland Island</div>
+    <div class="hud-progress">Rescued: <span id="task-count">0</span>/5</div>
+  </div>
+  <div class="world" id="world">
+    <div class="ground"></div>
+    <div class="bolt" id="bolt">🤖</div>
+  </div>
+</div>
+
+<!-- Voice indicator -->
+<div class="voice-indicator" id="voice-indicator">
+  <div class="voice-dot"></div>
+  <span id="voice-text">Speaking…</span>
+</div>
+
+<!-- ═══ Math Panel ═══ -->
+<div id="math-panel" class="hidden">
+  <div class="math-card">
+    <div class="task-header" onclick="Voice.readProblem()" title="Tap to hear the question again">
+      <div class="task-animal" id="panel-animal">🐰</div>
+      <div class="task-speech" id="panel-speech">
+        Help me open the cage!<br>Answer <strong id="needed-count">3</strong> questions to free me!
+        <div class="read-aloud">🔊 Tap to hear again</div>
+      </div>
+    </div>
+    <div class="progress-row">
+      <div class="progress-blocks" id="progress-blocks"></div>
+      <div class="prog-label" id="prog-label">0 / 3</div>
+    </div>
+    <div class="equation" onclick="Voice.readProblem()" title="Tap to hear the question">
+      <div class="eq-text" id="eq-text">5 + 3 = ?</div>
+      <div class="eq-hint">🔊 Tap to hear</div>
+    </div>
+    <div class="input-display">
+      <div class="input-box" id="input-box">_</div>
+    </div>
+    <div class="feedback" id="feedback"></div>
+    <div class="numpad">
+      <button class="num-btn" onclick="inputDigit(1)">1</button>
+      <button class="num-btn" onclick="inputDigit(2)">2</button>
+      <button class="num-btn" onclick="inputDigit(3)">3</button>
+      <button class="num-btn" onclick="inputDigit(4)">4</button>
+      <button class="num-btn" onclick="inputDigit(5)">5</button>
+      <button class="num-btn" onclick="inputDigit(6)">6</button>
+      <button class="num-btn" onclick="inputDigit(7)">7</button>
+      <button class="num-btn" onclick="inputDigit(8)">8</button>
+      <button class="num-btn" onclick="inputDigit(9)">9</button>
+      <button class="num-btn zero-btn" onclick="inputDigit(0)">0</button>
+      <button class="num-btn del-btn" onclick="deleteLast()">⌫</button>
+    </div>
+    <button class="confirm-btn" id="confirm-btn" onclick="confirmAnswer()">Check ✓</button>
+    <button class="hint-btn hidden" id="hint-btn" onclick="showHint()">💡 Can I have a hint?</button>
+    <div class="hint-display" id="hint-display"></div>
+  </div>
+</div>
+
+<!-- ═══ Task Complete ═══ -->
+<div id="task-complete" class="hidden">
+  <div class="complete-card">
+    <div class="complete-animal" id="complete-animal">🐰</div>
+    <div class="complete-title" id="complete-title">Amazing!</div>
+    <div class="complete-msg" id="complete-msg">The bunny is free! 🎊<br>It will live in your base!</div>
+    <div class="stars-earned" id="stars-earned">⭐ +1</div>
+    <button class="next-btn" onclick="closeComplete()">Keep Exploring →</button>
+  </div>
+</div>
+
+<!-- ═══ All Clear ═══ -->
+<div id="all-clear" class="hidden">
+  <div class="allclear-content">
+    <div class="allclear-icon">🏅</div>
+    <div class="allclear-title">Island Complete!</div>
+    <div class="allclear-sub">You rescued ALL the animals! 🎉<br>Total stars: <span id="total-stars">5</span> ⭐</div>
+    <button class="replay-btn" onclick="replayGame()">🔄 Play Again</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  NUM → WORD  (covers 0–20, sufficient for this game)
+// ═══════════════════════════════════════════════════
+const _NUM_WORDS = [
+  'zero','one','two','three','four','five','six','seven','eight','nine','ten',
+  'eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen',
+  'eighteen','nineteen','twenty'
+];
+function numWord(n) { return _NUM_WORDS[n] !== undefined ? _NUM_WORDS[n] : String(n); }
+
+// ═══════════════════════════════════════════════════
+//  VOICE ENGINE  (DUI TTS API + Blob pre-cache)
+// ═══════════════════════════════════════════════════
+const Voice = (() => {
+  const BASE     = 'https://dds.dui.ai/runtime/v1/synthesize';
+  const VOICE_ID = 'ppangf_csn';
+
+  // key: "text|speed" → blob URL string (null = in-flight)
+  const _cache   = new Map();
+  let _current       = null;
+  let _indicator     = null;
+  let _indicatorText = null;
+  let _hideTimer     = null;
+
+  function apiUrl(text, speed) {
+    return `${BASE}?voiceId=${VOICE_ID}&text=${encodeURIComponent(text)}&speed=${speed}&volume=50&audioType=wav`;
+  }
+
+  // Fire-and-forget background pre-fetch
+  function prefetch(text, speed = 1) {
+    const key = `${text}|${speed}`;
+    if (_cache.has(key)) return;
+    _cache.set(key, null); // in-flight sentinel
+    fetch(apiUrl(text, speed))
+      .then(r => r.ok ? r.blob() : Promise.reject())
+      .then(blob => _cache.set(key, URL.createObjectURL(blob)))
+      .catch(() => _cache.delete(key));
+  }
+
+  function speak(text, { speed = 1, delay = 0 } = {}) {
+    setTimeout(() => {
+      if (_current) { _current.pause(); _current.src = ''; _current = null; }
+
+      const key = `${text}|${speed}`;
+      const src = _cache.get(key) || apiUrl(text, speed); // use blob if ready
+      const audio = new Audio(src);
+      _current = audio;
+
+      if (!_indicator) {
+        _indicator     = document.getElementById('voice-indicator');
+        _indicatorText = document.getElementById('voice-text');
+      }
+      if (_indicatorText) _indicatorText.textContent = text.length > 44 ? text.slice(0, 44) + '…' : text;
+      if (_indicator)     _indicator.classList.add('active');
+      clearTimeout(_hideTimer);
+
+      audio.onended = () => {
+        _hideTimer = setTimeout(() => _indicator && _indicator.classList.remove('active'), 400);
+        if (_current === audio) _current = null;
+      };
+      audio.onerror = () => {
+        if (_indicator) _indicator.classList.remove('active');
+        if (_current === audio) _current = null;
+      };
+      audio.play().catch(() => { if (_indicator) _indicator.classList.remove('active'); });
+    }, delay);
+  }
+
+  // ── Scripted Lines ────────────────────────────────
+  const CORRECT_LINES = [
+    "Amazing! That is right!",
+    "Fantastic! You got it!",
+    "Wow, great job!",
+    "Excellent! You are so smart!",
+    "Perfect! Well done!",
+    "Yes! That is the answer!",
+    "Brilliant! You rock!",
+    "Super! Keep going!",
+  ];
+  const WRONG_LINES = [
+    "Good try! Let us try again!",
+    "Almost there! You have got this!",
+    "Do not give up, try once more!",
+    "Nice try! Give it another go!",
+    "So close! Try again, you can do it!",
+    "Keep trying, I believe in you!",
+  ];
+  const WRONG_HINT_LINES = [
+    "Here is a little hint to help you!",
+    "Let me give you a clue!",
+    "Let us think about it together!",
+  ];
+  const TASK_COMPLETE_LINES = [
+    "Hooray! You did it!",
+    "Wonderful! The animal is free!",
+    "You are incredible! Amazing work!",
+    "Yes! You rescued them! You are a hero!",
+  ];
+
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  // ── Pre-fetch helpers (called from game flow) ─────
+
+  // Call once on page load — all static lines
+  function prefetchStaticLines() {
+    [
+      "Welcome to Robot Block Planet! Tap an animal friend to rescue them!",
+      "Keep exploring! Find the next animal!",
+      "You are on a roll! Keep it up!",
+      ...CORRECT_LINES,
+      ...WRONG_LINES,
+      ...WRONG_HINT_LINES,
+    ].forEach(t => prefetch(t));
+  }
+
+  // Call when a new problem is generated — fetches problem + its hint
+  function prefetchProblem(p) {
+    const opWord = p.op === '+' ? 'plus' : 'minus';
+    prefetch(`What is ${numWord(p.a)} ${opWord} ${numWord(p.b)}?`, 0.9);
+    const hintBody = p.op === '+'
+      ? `Imagine you have ${numWord(p.a)} blocks, then you get ${numWord(p.b)} more blocks. How many blocks are there in total?`
+      : `Imagine you have ${numWord(p.a)} blocks and you give away ${numWord(p.b)} blocks. How many do you have left?`;
+    prefetch(hintBody, 0.9);
+  }
+
+  // Call when a task starts — fetches taskIntro + all complete lines for this animal
+  function prefetchTaskLines(name, n) {
+    prefetch(`Help the ${name}! Answer ${numWord(n)} math questions to set it free!`);
+    TASK_COMPLETE_LINES.forEach(l => prefetch(`${l} The ${name} is free!`));
+  }
+
+  return {
+    welcome()          { speak("Welcome to Robot Block Planet! Tap an animal friend to rescue them!", { delay: 300 }); },
+    taskIntro(name, n) { speak(`Help the ${name}! Answer ${numWord(n)} math questions to set it free!`); },
+    readProblem()      {
+      const p = window.state && window.state.currentProblem;
+      if (!p) return;
+      const opWord = p.op === '+' ? 'plus' : 'minus';
+      speak(`What is ${numWord(p.a)} ${opWord} ${numWord(p.b)}?`, { speed: 0.9, delay: 80 });
+    },
+    correct()          { speak(pick(CORRECT_LINES)); },
+    wrong()            { speak(pick(WRONG_LINES)); },
+    hint(text)         {
+      speak(pick(WRONG_HINT_LINES));
+      setTimeout(() => speak(text, { speed: 0.9 }), 1600);
+    },
+    taskComplete(name) { speak(`${pick(TASK_COMPLETE_LINES)} The ${name} is free!`); },
+    allClear(stars)    { speak(`Incredible! You rescued all the animals! You earned ${numWord(stars)} stars! You are a math superstar!`, { delay: 400 }); },
+    keepExploring()    { speak("Keep exploring! Find the next animal!", { delay: 200 }); },
+    celebrate()        { speak("You are on a roll! Keep it up!"); },
+    prefetchStaticLines,
+    prefetchProblem,
+    prefetchTaskLines,
+  };
+})();
+
+// ═══════════════════════════════════════════════════
+//  MATH ENGINE
+// ═══════════════════════════════════════════════════
+const MathEngine = {
+  _history: [],
+
+  getDifficulty() {
+    if (this._history.length < 3) return 0;
+    const recent = this._history.slice(-5);
+    const acc = recent.filter(Boolean).length / recent.length;
+    return acc > 0.8 ? 2 : acc < 0.6 ? 0 : 1;
+  },
+
+  generate() {
+    const diff     = this.getDifficulty();
+    const maxRes   = [5, 10, 18][diff];
+    const useSub   = Math.random() > 0.5 && diff >= 1;
+
+    if (useSub) {
+      let a = rand(2, 9), b = rand(1, a);
+      let tries = 0;
+      while (a - b > maxRes && ++tries < 20) { a = rand(2, 9); b = rand(1, a); }
+      return { a, b, op: '-', answer: a - b, display: `${a} − ${b} = ?` };
+    } else {
+      const a = rand(1, Math.min(9, maxRes - 1));
+      const b = rand(1, Math.min(9, maxRes - a));
+      return { a, b, op: '+', answer: a + b, display: `${a} + ${b} = ?` };
+    }
+  },
+
+  record(ok) {
+    this._history.push(ok);
+    if (this._history.length > 12) this._history.shift();
+  },
+
+  getHint(p) {
+    return p.op === '+'
+      ? `Imagine you have ${numWord(p.a)} blocks, then you get ${numWord(p.b)} more blocks. How many blocks are there in total?`
+      : `Imagine you have ${numWord(p.a)} blocks and you give away ${numWord(p.b)} blocks. How many do you have left?`;
+  }
+};
+
+function rand(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+// ═══════════════════════════════════════════════════
+//  GAME STATE  (exposed as window.state for Voice)
+// ═══════════════════════════════════════════════════
+const TASKS = [
+  { animal: '🐰', name: 'bunny',    msg: 'Help!',    speech: 'Open my cage!',      blocks: 3 },
+  { animal: '🐑', name: 'sheep',    msg: 'Fix it!',  speech: 'Fix the bridge!',    blocks: 4 },
+  { animal: '🐸', name: 'frog',     msg: 'Build!',   speech: 'Build me a house!',  blocks: 3 },
+  { animal: '🐦', name: 'bird',     msg: 'Repair!',  speech: 'Fix my nest!',       blocks: 5 },
+  { animal: '🦔', name: 'hedgehog', msg: 'Castle!',  speech: 'Build my castle!',   blocks: 4 },
+];
+const POSITIONS = [12, 26, 42, 58, 74];
+
+window.state = {
+  stars: 0, completedTasks: 0, currentTask: null,
+  currentProblem: null, correctCount: 0, requiredBlocks: 3,
+  attemptCount: 0, inputValue: '',
+};
+
+// ═══════════════════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════════════════
+function startGame() {
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+  buildWorld();
+  Voice.welcome();
+}
+
+function replayGame() {
+  window.state = { stars: 0, completedTasks: 0, currentTask: null,
+                   currentProblem: null, correctCount: 0, requiredBlocks: 3,
+                   attemptCount: 0, inputValue: '' };
+  MathEngine._history = [];
+  document.getElementById('all-clear').classList.add('hidden');
+  document.getElementById('star-count').textContent = 0;
+  document.getElementById('task-count').textContent = 0;
+  buildWorld();
+  Voice.welcome();
+}
+
+// ═══════════════════════════════════════════════════
+//  WORLD BUILDER
+// ═══════════════════════════════════════════════════
+function buildWorld() {
+  const world = document.getElementById('world');
+  world.querySelectorAll('.task-point,.speech-bubble,.cloud,.deco-tree').forEach(e => e.remove());
+
+  // Decorative trees
+  [8, 20, 35, 50, 66, 82, 90].forEach(pct => {
+    const t = document.createElement('div');
+    t.className = 'deco-tree';
+    t.style.left = pct + '%';
+    t.textContent = ['🌳','🌲','🌴'][rand(0,2)];
+    world.appendChild(t);
+  });
+
+  // Clouds
+  for (let i = 0; i < 4; i++) {
+    const cloud = document.createElement('div');
+    cloud.className = 'cloud';
+    const w = rand(80, 180);
+    cloud.style.cssText = `width:${w}px;height:${w*0.42}px;top:${rand(8,32)}%;animation-duration:${rand(24,42)}s;animation-delay:-${rand(0,22)}s;background:rgba(255,255,255,${(rand(65,90)/100).toFixed(2)})`;
+    world.appendChild(cloud);
+  }
+
+  // Task points
+  TASKS.forEach((task, i) => {
+    const tp = document.createElement('div');
+    tp.className = 'task-point pulsing';
+    tp.id = `task-${i}`;
+    tp.style.left = `${POSITIONS[i]}%`;
+    tp.textContent = task.animal;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'speech-bubble';
+    bubble.id = `bubble-${i}`;
+    bubble.textContent = task.msg;
+    bubble.style.cssText = `left:calc(${POSITIONS[i]}% - 6px);bottom:148px;`;
+    world.appendChild(bubble);
+
+    tp.addEventListener('click', () => startTask(i));
+    world.appendChild(tp);
+  });
+
+  document.getElementById('bolt').style.left = '4%';
+}
+
+// ═══════════════════════════════════════════════════
+//  TASK FLOW
+// ═══════════════════════════════════════════════════
+function startTask(index) {
+  const tp = document.getElementById(`task-${index}`);
+  if (tp.classList.contains('completed')) return;
+
+  const s = window.state;
+  s.currentTask    = index;
+  s.correctCount   = 0;
+  s.attemptCount   = 0;
+  s.inputValue     = '';
+  s.requiredBlocks = TASKS[index].blocks;
+  Voice.prefetchTaskLines(TASKS[index].name, TASKS[index].blocks);
+
+  // Walk BOLT
+  const bolt = document.getElementById('bolt');
+  bolt.classList.add('walk');
+  bolt.style.left = `calc(${POSITIONS[index]}% - 80px)`;
+  setTimeout(() => bolt.classList.remove('walk'), 700);
+
+  // Setup panel
+  const task = TASKS[index];
+  document.getElementById('panel-animal').textContent = task.animal;
+  document.getElementById('panel-speech').innerHTML =
+    `${task.speech}<br>Answer <strong>${task.blocks}</strong> questions to free me!<div class="read-aloud">🔊 Tap to hear again</div>`;
+  document.getElementById('hint-btn').classList.add('hidden');
+  document.getElementById('hint-display').classList.remove('visible');
+  document.getElementById('hint-display').style.display = 'none';
+
+  buildProgressBlocks();
+  loadNextProblem();
+
+  setTimeout(() => {
+    document.getElementById('math-panel').classList.remove('hidden');
+    Voice.taskIntro(task.name, task.blocks);
+    setTimeout(() => Voice.readProblem(), 1600);
+  }, 400);
+}
+
+function buildProgressBlocks() {
+  const s = window.state;
+  const container = document.getElementById('progress-blocks');
+  container.innerHTML = '';
+  for (let i = 0; i < s.requiredBlocks; i++) {
+    const block = document.createElement('div');
+    block.className = 'prog-block' + (i < s.correctCount ? ' filled' : '');
+    block.textContent = i < s.correctCount ? '⚡' : '';
+    container.appendChild(block);
+  }
+  document.getElementById('prog-label').textContent = `${s.correctCount} / ${s.requiredBlocks}`;
+}
+
+function loadNextProblem() {
+  const s = window.state;
+  s.currentProblem = MathEngine.generate();
+  Voice.prefetchProblem(s.currentProblem);
+  document.getElementById('eq-text').textContent = s.currentProblem.display;
+  s.inputValue = '';
+  updateInputDisplay();
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('feedback').style.color = '';
+  document.getElementById('hint-display').classList.remove('visible');
+  document.getElementById('hint-display').style.display = 'none';
+  document.getElementById('hint-btn').classList.add('hidden');
+}
+
+// ═══════════════════════════════════════════════════
+//  INPUT
+// ═══════════════════════════════════════════════════
+function inputDigit(d) {
+  const s = window.state;
+  if (s.inputValue.length >= 3) return;
+  s.inputValue += String(d);
+  updateInputDisplay();
+}
+
+function deleteLast() {
+  const s = window.state;
+  s.inputValue = s.inputValue.slice(0, -1);
+  updateInputDisplay();
+}
+
+function updateInputDisplay() {
+  document.getElementById('input-box').textContent = window.state.inputValue || '_';
+}
+
+function confirmAnswer() {
+  const s = window.state;
+  if (!s.inputValue) return;
+  parseInt(s.inputValue) === s.currentProblem.answer ? handleCorrect() : handleIncorrect();
+}
+
+document.addEventListener('keydown', e => {
+  if (document.getElementById('math-panel').classList.contains('hidden')) return;
+  if (e.key >= '0' && e.key <= '9') inputDigit(parseInt(e.key));
+  else if (e.key === 'Backspace') deleteLast();
+  else if (e.key === 'Enter') confirmAnswer();
+});
+
+// ═══════════════════════════════════════════════════
+//  ANSWER HANDLING
+// ═══════════════════════════════════════════════════
+function handleCorrect() {
+  const s = window.state;
+  MathEngine.record(true);
+  s.attemptCount = 0;
+
+  const box = document.getElementById('input-box');
+  box.classList.remove('shake');
+  box.classList.add('correct-flash');
+  setTimeout(() => box.classList.remove('correct-flash'), 500);
+
+  const PRAISE_TEXT = ['Amazing! 🌟', 'Correct! 🎉', 'Well done! ✨', 'Great job! 👏', 'Perfect! ⭐'];
+  const fb = document.getElementById('feedback');
+  fb.textContent = PRAISE_TEXT[Math.floor(Math.random() * PRAISE_TEXT.length)];
+  fb.style.color = '#44cf6c';
+
+  Voice.correct();
+
+  s.correctCount++;
+  s.inputValue = '';
+  buildProgressBlocks();
+  spawnBlockParticle();
+
+  // Streak celebration every 3
+  if (s.correctCount % 3 === 0 && s.correctCount < s.requiredBlocks) {
+    setTimeout(() => Voice.celebrate(), 1200);
+  }
+
+  if (s.correctCount >= s.requiredBlocks) {
+    setTimeout(finishTask, 700);
+  } else {
+    setTimeout(loadNextProblem, 550);
+    setTimeout(() => Voice.readProblem(), 1100);
+  }
+}
+
+function handleIncorrect() {
+  const s = window.state;
+  MathEngine.record(false);
+  s.attemptCount++;
+  s.inputValue = '';
+  updateInputDisplay();
+
+  const box = document.getElementById('input-box');
+  box.classList.remove('shake');
+  void box.offsetWidth;
+  box.classList.add('shake');
+  setTimeout(() => box.classList.remove('shake'), 500);
+
+  const fb = document.getElementById('feedback');
+  const WRONG_TEXT = ["Try again! 💪", "Almost! Give it another go!", "Keep trying! You can do it!"];
+
+  if (s.attemptCount === 1) {
+    fb.textContent = WRONG_TEXT[0];
+    fb.style.color = '#ffaa44';
+    Voice.wrong();
+  } else if (s.attemptCount === 2) {
+    fb.textContent = "Need a hint? 💡";
+    fb.style.color = '#ffaa44';
+    document.getElementById('hint-btn').classList.remove('hidden');
+    Voice.wrong();
+  } else {
+    fb.textContent = "Here's a hint to help! 💡";
+    fb.style.color = '#a0c4ff';
+    showHint();
+  }
+}
+
+function showHint() {
+  const hintText = MathEngine.getHint(window.state.currentProblem);
+  const hintEl   = document.getElementById('hint-display');
+  hintEl.textContent = hintText;
+  hintEl.style.display = 'block';
+  hintEl.classList.add('visible');
+  document.getElementById('hint-btn').classList.add('hidden');
+  Voice.hint(hintText);
+}
+
+// ═══════════════════════════════════════════════════
+//  TASK FINISH
+// ═══════════════════════════════════════════════════
+function finishTask() {
+  document.getElementById('math-panel').classList.add('hidden');
+
+  const s         = window.state;
+  const taskIndex = s.currentTask;
+  const task      = TASKS[taskIndex];
+
+  // Mark done
+  const tp = document.getElementById(`task-${taskIndex}`);
+  tp.classList.remove('pulsing');
+  tp.classList.add('completed');
+  const bubble = document.getElementById(`bubble-${taskIndex}`);
+  if (bubble) bubble.remove();
+
+  // BOLT celebrates
+  const bolt = document.getElementById('bolt');
+  bolt.classList.add('celebrate');
+  setTimeout(() => bolt.classList.remove('celebrate'), 1200);
+
+  s.stars++;
+  s.completedTasks++;
+  document.getElementById('star-count').textContent = s.stars;
+  document.getElementById('task-count').textContent  = s.completedTasks;
+
+  for (let i = 0; i < 8; i++) setTimeout(() => spawnStarParticle(), i * 90);
+
+  // Complete card
+  document.getElementById('complete-animal').textContent = task.animal;
+  const titleLines = ['Amazing!', 'Fantastic!', 'You did it!', 'Incredible!', 'Superstar!'];
+  document.getElementById('complete-title').textContent = titleLines[taskIndex % titleLines.length];
+  document.getElementById('complete-msg').textContent =
+    `The ${task.name} is free! 🎊\nIt will live in your base!`;
+  document.getElementById('stars-earned').textContent = `⭐ +1`;
+  document.getElementById('task-complete').classList.remove('hidden');
+
+  Voice.taskComplete(task.name);
+}
+
+function closeComplete() {
+  document.getElementById('task-complete').classList.add('hidden');
+  if (window.state.completedTasks >= TASKS.length) {
+    setTimeout(showAllClear, 300);
+  } else {
+    Voice.keepExploring();
+  }
+}
+
+function showAllClear() {
+  document.getElementById('total-stars').textContent = window.state.stars;
+  document.getElementById('all-clear').classList.remove('hidden');
+  for (let i = 0; i < 24; i++) setTimeout(() => spawnStarParticle(true), i * 70);
+  Voice.allClear(window.state.stars);
+}
+
+// ═══════════════════════════════════════════════════
+//  PARTICLES
+// ═══════════════════════════════════════════════════
+function spawnStarParticle(big = false) {
+  const el = document.createElement('div');
+  el.className = 'star-particle';
+  el.textContent = '⭐';
+  const x = rand(20, window.innerWidth - 20), y = rand(20, window.innerHeight - 20);
+  el.style.cssText = `left:${x}px;top:${y}px;--dx:${rand(-80,80)}px;--dy:${rand(-120,-20)}px;font-size:${big?rand(22,44):rand(16,28)}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+function spawnBlockParticle() {
+  const panel = document.getElementById('math-panel');
+  const hud   = document.querySelector('.hud');
+  if (!panel || !hud) return;
+  const pR = panel.getBoundingClientRect(), hR = hud.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'block-particle';
+  el.textContent = '⚡';
+  const sx = pR.left + pR.width / 2, sy = pR.top + 120;
+  el.style.cssText = `left:${sx}px;top:${sy}px;--dx:${hR.left + 30 - sx}px;--dy:${hR.top + 20 - sy}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 800);
+}
+// Pre-fetch all static voice lines as soon as the page loads
+document.addEventListener('DOMContentLoaded', () => Voice.prefetchStaticLines());
+</script>
+</body>
+</html>
