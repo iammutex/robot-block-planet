@@ -55,14 +55,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e;
   border-left: 2px solid rgba(249,202,36,.15); display: flex; flex-direction: column;
   align-items: center; overflow-y: auto; padding: 10px 8px; gap: 8px; }
 #maze-canvas { display: block; touch-action: none; border-radius: 8px; }
-.dpad { position: absolute; bottom: 16px; left: 16px; z-index: 8; }
-.dpad-grid { display: grid; grid-template-columns: repeat(3,54px); grid-template-rows: repeat(3,54px); gap: 5px; }
-.dp-btn { width: 54px; height: 54px; background: rgba(255,255,255,.13); border: 2px solid rgba(255,255,255,.22);
-  border-radius: 14px; display: flex; align-items: center; justify-content: center;
-  font-size: 22px; cursor: pointer; user-select: none; color: #fff; font-weight: 700;
-  transition: background .1s, transform .1s; -webkit-user-select: none; }
-.dp-btn:active, .dp-btn.pressed { background: rgba(249,202,36,.35); border-color: rgba(249,202,36,.6); transform: scale(.9); }
-.dp-center { background: rgba(249,202,36,.1); border-color: rgba(249,202,36,.2); font-size: 20px; color: #f9ca24; }
+#maze-canvas { cursor: pointer; }
 .house-panel { width: 100%; }
 .panel-lbl { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #f9ca24;
   text-align: center; text-transform: uppercase; margin-bottom: 5px; }
@@ -278,19 +271,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e;
   </div>
   <div class="game-left">
     <canvas id="maze-canvas"></canvas>
-    <div class="dpad">
-      <div class="dpad-grid">
-        <div></div>
-        <div class="dp-btn" id="dp-up" ontouchstart="evt(event,'up',1)" ontouchend="evt(event,'up',0)" onmousedown="evt(event,'up',1)" onmouseup="evt(event,'up',0)">▲</div>
-        <div></div>
-        <div class="dp-btn" id="dp-left" ontouchstart="evt(event,'left',1)" ontouchend="evt(event,'left',0)" onmousedown="evt(event,'left',1)" onmouseup="evt(event,'left',0)">◀</div>
-        <div class="dp-btn dp-center">🤖</div>
-        <div class="dp-btn" id="dp-right" ontouchstart="evt(event,'right',1)" ontouchend="evt(event,'right',0)" onmousedown="evt(event,'right',1)" onmouseup="evt(event,'right',0)">▶</div>
-        <div></div>
-        <div class="dp-btn" id="dp-down" ontouchstart="evt(event,'down',1)" ontouchend="evt(event,'down',0)" onmousedown="evt(event,'down',1)" onmouseup="evt(event,'down',0)">▼</div>
-        <div></div>
-      </div>
-    </div>
   </div>
   <div class="game-right">
     <div class="house-panel">
@@ -604,6 +584,31 @@ function drawLoop(){
   ctx.beginPath();ctx.ellipse(px,py+cs*.26,cs*.22,cs*.09,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   ctx.font=(cs*.62)+'px serif';ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText(String.fromCodePoint(0x1F916),px,py-cs*.04);
+  // Directional arrow hints around the player
+  if(!GS.mathOpen&&!PL.moving){
+    const cell=maze[PL.r][PL.c];
+    const arrows=[
+      {wi:0,dx:0,dy:-1,sym:'\u25b2',ox:0,oy:-cs*.38},   // up
+      {wi:1,dx:1,dy:0,sym:'\u25ba',ox:cs*.38,oy:0},    // right
+      {wi:2,dx:0,dy:1,sym:'\u25bc',ox:0,oy:cs*.38},    // down
+      {wi:3,dx:-1,dy:0,sym:'\u25c4',ox:-cs*.38,oy:0},  // left
+    ];
+    arrows.forEach(({wi,dx,dy,sym,ox,oy})=>{
+      const open=cell.w[wi]===0;
+      const nr=PL.r+dy,nc=PL.c+dx;
+      const inBounds=nr>=0&&nr<MH&&nc>=0&&nc<MW;
+      if(!open||!inBounds)return;
+      // pulsing glow for open dirs
+      const pulse=.55+.45*Math.sin(T*3.5);
+      ctx.globalAlpha=0.18+0.44*pulse;
+      // fill a rounded triangle arrow
+      ctx.fillStyle='#f9ca24';
+      ctx.shadowBlur=12;ctx.shadowColor='#f9ca24';
+      ctx.font=(cs*.28)+'px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(sym,px+ox,py+oy);
+      ctx.shadowBlur=0;ctx.globalAlpha=1;
+    });
+  }
 }
 
 let mAnim=null;
@@ -633,12 +638,20 @@ function tryMove(dir){
   smoothMove(fr,fc,nr,nc,()=>chestCheck(nr,nc));
 }
 
-let dpIv=null;
-function evt(e,dir,down){
-  e.preventDefault();
-  const btn=$('dp-'+dir);
-  if(down){btn&&btn.classList.add('pressed');tryMove(dir);if(dpIv)clearInterval(dpIv);dpIv=setInterval(()=>tryMove(dir),200);}
-  else{btn&&btn.classList.remove('pressed');if(dpIv){clearInterval(dpIv);dpIv=null;}}
+// Direction from tap/click position relative to player's canvas center
+function dirFromPoint(clientX,clientY){
+  const rect=canvas.getBoundingClientRect();
+  const scaleX=canvas.width/(window.devicePixelRatio||1)/rect.width;
+  const scaleY=canvas.height/(window.devicePixelRatio||1)/rect.height;
+  // tap in canvas coords
+  const tx=(clientX-rect.left)*scaleX,ty=(clientY-rect.top)*scaleY;
+  // tapped cell
+  const tc=Math.floor(tx/CS),tr=Math.floor(ty/CS);
+  // player cell center
+  const pcx=PL.c*CS+CS/2,pcy=PL.r*CS+CS/2;
+  const dx=tx-pcx,dy=ty-pcy;
+  if(Math.abs(dx)<CS*.15&&Math.abs(dy)<CS*.15)return null; // center tap = ignore
+  return Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
 }
 document.addEventListener('keydown',e=>{
   const k={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
@@ -647,14 +660,30 @@ document.addEventListener('keydown',e=>{
 });
 let sw=null;
 function initSwipe(){
-  canvas.addEventListener('touchstart',e=>{const t=e.touches[0];sw={x:t.clientX,y:t.clientY};e.preventDefault();},{passive:false});
-  canvas.addEventListener('touchend',e=>{
-    if(!sw)return;const t=e.changedTouches[0];
-    const dx=t.clientX-sw.x,dy=t.clientY-sw.y;sw=null;
-    if(Math.abs(dx)<22&&Math.abs(dy)<22)return;
-    tryMove(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
-    e.preventDefault();
+  // Touch: track start for swipe detection; on short tap use dirFromPoint
+  canvas.addEventListener('touchstart',e=>{
+    const t=e.touches[0];sw={x:t.clientX,y:t.clientY};e.preventDefault();
   },{passive:false});
+  canvas.addEventListener('touchend',e=>{
+    if(!sw)return;
+    const t=e.changedTouches[0];
+    const dx=t.clientX-sw.x,dy=t.clientY-sw.y;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+    let dir;
+    if(dist<18){
+      // short tap → direction from player center
+      dir=dirFromPoint(t.clientX,t.clientY);
+    } else {
+      dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+    }
+    sw=null;if(dir)tryMove(dir);e.preventDefault();
+  },{passive:false});
+  // Mouse click
+  canvas.addEventListener('click',e=>{
+    if(GS.mathOpen)return;
+    const dir=dirFromPoint(e.clientX,e.clientY);
+    if(dir)tryMove(dir);
+  });
 }
 
 const GS={
